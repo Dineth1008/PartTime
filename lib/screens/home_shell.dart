@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/job.dart';
 import '../services/job_service.dart';
 import '../services/saved_jobs_service.dart';
@@ -222,6 +223,27 @@ class _HomeShellState extends State<HomeShell> {
           SizedBox(width: 8),
           Text('PartTime.lk', style: TextStyle(fontWeight: FontWeight.w900)),
         ]),
+        actions: [
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.account_circle_rounded),
+            onSelected: (value) async {
+              if (value == 'logout') {
+                await Supabase.instance.client.auth.signOut();
+                Navigator.of(context).pushNamedAndRemoveUntil('welcome', (route) => false);
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem<String>(
+                value: 'logout',
+                child: Row(children: [
+                  Icon(Icons.logout_rounded),
+                  SizedBox(width: 8),
+                  Text('Sign out'),
+                ]),
+              ),
+            ],
+          ),
+        ],
       ),
       body: _tabIndex == 0
           ? _buildExplore()
@@ -368,7 +390,6 @@ class _HomeShellState extends State<HomeShell> {
 
   Widget _jobCard(Job job) {
     final isSaved = _savedIds.contains(job.id);
-    final isLiked = _likedIds.contains(job.id);
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       color: const Color(0xFF1E293B),
@@ -390,14 +411,6 @@ class _HomeShellState extends State<HomeShell> {
               IconButton(
                 onPressed: () => _toggleSaved(job.id),
                 icon: Icon(isSaved ? Icons.bookmark_rounded : Icons.bookmark_outline_rounded, color: isSaved ? const Color(0xFF34D399) : const Color(0xFF94A3B8)),
-              ),
-              IconButton(
-                onPressed: () => _toggleLike(job.id),
-                icon: Icon(isLiked ? Icons.thumb_up_rounded : Icons.thumb_up_off_alt_rounded, color: isLiked ? const Color(0xFF34D399) : const Color(0xFF94A3B8)),
-              ),
-              IconButton(
-                onPressed: () => _shareJob(job),
-                icon: const Icon(Icons.share_rounded, color: Color(0xFF34D399)),
               ),
             ]),
           ]),
@@ -421,7 +434,9 @@ class _HomeShellState extends State<HomeShell> {
           const Divider(height: 1, color: Color(0xFF334155)),
           Row(children: [
             _cardAction(
-              icon: _likedIds.contains(job.id) ? Icons.favorite_rounded : Icons.favorite_outline_rounded,
+              icon: _likedIds.contains(job.id)
+                  ? Icons.favorite_rounded
+                  : Icons.favorite_outline_rounded,
               label: '${18 + (_likedIds.contains(job.id) ? 1 : 0)}',
               active: _likedIds.contains(job.id),
               onTap: () => _toggleLike(job.id),
@@ -462,20 +477,23 @@ class _HomeShellState extends State<HomeShell> {
     VoidCallback? onTap,
     bool active = false,
   }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: active ? const Color(0xFF10B981) : Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFF334155)),
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 2),
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          decoration: BoxDecoration(
+            color: active ? const Color(0xFF10B981).withValues(alpha: 0.18) : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(icon, size: 18, color: active ? const Color(0xFF34D399) : const Color(0xFF94A3B8)),
+            const SizedBox(width: 5),
+            Text(label, style: TextStyle(color: active ? const Color(0xFF34D399) : const Color(0xFFCBD5E1), fontWeight: FontWeight.w700)),
+          ]),
         ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 18, color: active ? Colors.white : const Color(0xFF34D399)),
-          const SizedBox(width: 4),
-          Text(label, style: TextStyle(color: active ? Colors.white : const Color(0xFFCBD5E1), fontWeight: FontWeight.w700)),
-        ]),
       ),
     );
   }
