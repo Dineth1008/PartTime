@@ -36,6 +36,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   supabase_flutter: ^2.18.4
   url_launcher: ^6.3.3
+  shared_preferences: ^2.5.3
   onesignal_flutter: ^5.8.1
   share_plus: ^10.1.4
 

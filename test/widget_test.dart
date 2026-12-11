@@ -5,17 +5,16 @@
 // gestures. You can also use WidgetTester to find child widgets in the widget
 // tree, read text, and verify that the values of widget properties are correct.
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:flutter_application_1/main.dart';
 
 void main() {
-  testWidgets('PartTime.lk feed loads', (WidgetTester tester) async {
+  testWidgets('PartTime.lk app loads', (WidgetTester tester) async {
     await tester.pumpWidget(const MyApp());
 
     expect(find.text('PartTime.lk'), findsOneWidget);
-    expect(find.text('Find work near you'), findsOneWidget);
-    expect(find.text('Evening Shop Assistant'), findsOneWidget);
+    expect(find.text('Explore Jobs'), findsOneWidget);
+    expect(find.text('Saved Jobs'), findsOneWidget);
   });
 }
