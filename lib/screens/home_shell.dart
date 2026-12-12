@@ -23,6 +23,8 @@ class _HomeShellState extends State<HomeShell> {
   List<Job> _jobs = [];
   Set<String> _savedIds = {};
   Set<String> _likedIds = {};
+  Set<String> _friendIds = {};
+  List<Map<String, dynamic>> _notifications = [];
   Map<String, List<String>> _comments = {};
   int _tabIndex = 0;
   bool _loading = true;
@@ -62,6 +64,8 @@ class _HomeShellState extends State<HomeShell> {
         _savedIds = results[1] as Set<String>;
         final social = results[2] as Map<String, dynamic>;
         _likedIds = social['liked'] as Set<String>;
+        _friendIds = social['friends'] as Set<String>;
+        _notifications = List<Map<String, dynamic>>.from(social['notifications'] as List);
         _comments = Map<String, List<String>>.from(
           social['comments'] as Map,
         );
@@ -161,6 +165,81 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
+  Future<void> _toggleFriend(Job job) async {
+    final isFriend = _friendIds.contains(job.id);
+    final updated = await _socialService.toggleFriend(job.id);
+    final notifications = isFriend
+        ? _notifications
+        : await _socialService.addNotification(
+            title: 'New friend added',
+            message: '${job.title} employer is now in your friends.',
+          );
+    if (!mounted) return;
+    setState(() {
+      _friendIds = updated;
+      _notifications = notifications;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(isFriend ? 'Friend removed' : 'Friend added'),
+    ));
+  }
+
+  Future<void> _showNotifications() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF1E293B),
+      showDragHandle: true,
+      builder: (sheetContext) => StatefulBuilder(builder: (context, setSheetState) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Expanded(child: Text('Notifications', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900))),
+              if (_notifications.isNotEmpty)
+                TextButton(onPressed: () async {
+                  final updated = await _socialService.clearNotifications();
+                  if (!mounted) return;
+                  setState(() => _notifications = updated);
+                  setSheetState(() {});
+                }, child: const Text('Clear all')),
+            ]),
+            const SizedBox(height: 8),
+            if (_notifications.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 28),
+                child: Center(child: Text('No notifications yet', style: TextStyle(color: Color(0xFF94A3B8)))),
+              )
+            else
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 420),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: _notifications.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (_, index) {
+                    final item = _notifications[index];
+                    return Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(color: const Color(0xFF334155), borderRadius: BorderRadius.circular(12)),
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Padding(padding: EdgeInsets.only(top: 2), child: Icon(Icons.notifications_active_rounded, color: Color(0xFF34D399))),
+                        const SizedBox(width: 10),
+                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('${item['title']}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 3),
+                          Text('${item['message']}', style: const TextStyle(color: Color(0xFFCBD5E1))),
+                        ])),
+                      ]),
+                    );
+                  },
+                ),
+              ),
+          ]),
+        );
+      }),
+    );
+  }
+
   List<Job> get _filteredJobs {
     final query = _search.toLowerCase().trim();
     final now = DateTime.now();
@@ -224,6 +303,17 @@ class _HomeShellState extends State<HomeShell> {
           Text('PartTime.lk', style: TextStyle(fontWeight: FontWeight.w900)),
         ]),
         actions: [
+          IconButton(
+            tooltip: 'Notifications',
+            onPressed: _showNotifications,
+            icon: Badge(
+              isLabelVisible: _notifications.isNotEmpty,
+              label: Text(_notifications.length > 99 ? '99+' : '${_notifications.length}'),
+              backgroundColor: const Color(0xFFF97316),
+              textColor: Colors.white,
+              child: const Icon(Icons.notifications_rounded),
+            ),
+          ),
           PopupMenuButton<String>(
             icon: const Icon(Icons.account_circle_rounded),
             onSelected: (value) async {
@@ -411,6 +501,18 @@ class _HomeShellState extends State<HomeShell> {
               IconButton(
                 onPressed: () => _toggleSaved(job.id),
                 icon: Icon(isSaved ? Icons.bookmark_rounded : Icons.bookmark_outline_rounded, color: isSaved ? const Color(0xFF34D399) : const Color(0xFF94A3B8)),
+              ),
+              IconButton(
+                tooltip: _friendIds.contains(job.id) ? 'Remove friend' : 'Add friend',
+                onPressed: () => _toggleFriend(job),
+                icon: Icon(
+                  _friendIds.contains(job.id)
+                      ? Icons.person
+                      : Icons.person_add_alt_1_rounded,
+                  color: _friendIds.contains(job.id)
+                      ? const Color(0xFF34D399)
+                      : const Color(0xFF94A3B8),
+                ),
               ),
             ]),
           ]),
