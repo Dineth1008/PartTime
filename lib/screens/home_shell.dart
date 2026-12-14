@@ -317,12 +317,24 @@ class _HomeShellState extends State<HomeShell> {
           PopupMenuButton<String>(
             icon: const Icon(Icons.account_circle_rounded),
             onSelected: (value) async {
+              if (value == 'profile') {
+                await _showProfile();
+              }
               if (value == 'logout') {
                 await Supabase.instance.client.auth.signOut();
+                if (!context.mounted) return;
                 Navigator.of(context).pushNamedAndRemoveUntil('welcome', (route) => false);
               }
             },
             itemBuilder: (_) => const [
+              PopupMenuItem<String>(
+                value: 'profile',
+                child: Row(children: [
+                  Icon(Icons.person_outline_rounded),
+                  SizedBox(width: 8),
+                  Text('My Profile'),
+                ]),
+              ),
               PopupMenuItem<String>(
                 value: 'logout',
                 child: Row(children: [
@@ -597,6 +609,74 @@ class _HomeShellState extends State<HomeShell> {
           ]),
         ),
       ),
+    );
+  }
+
+  Future<void> _showProfile() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    final data = user?.userMetadata ?? const <String, dynamic>{};
+    final name = (data['full_name'] as String?)?.trim();
+    final address = (data['address'] as String?)?.trim();
+    final dob = (data['date_of_birth'] as String?)?.trim();
+    final avatarUrl = (data['avatar_url'] as String?)?.trim();
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF1E293B),
+      showDragHandle: true,
+      builder: (_) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircleAvatar(
+              radius: 48,
+              backgroundColor: const Color(0xFF334155),
+              backgroundImage:
+                  avatarUrl != null && avatarUrl.isNotEmpty
+                      ? NetworkImage(avatarUrl)
+                      : null,
+              child: avatarUrl == null || avatarUrl.isEmpty
+                  ? const Icon(Icons.person_rounded,
+                      size: 48, color: Color(0xFF94A3B8))
+                  : null,
+            ),
+            const SizedBox(height: 12),
+            Text(name?.isNotEmpty == true ? name! : 'Your Profile',
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900)),
+            const SizedBox(height: 18),
+            _profileDetail(Icons.email_outlined, 'Email', user?.email ?? '-'),
+            _profileDetail(Icons.calendar_month_rounded,
+                'Date of birth', dob?.isNotEmpty == true ? dob! : '-'),
+            _profileDetail(Icons.location_on_outlined,
+                'Address', address?.isNotEmpty == true ? address! : '-'),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _profileDetail(IconData icon, String label, String value) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF334155),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(children: [
+        Icon(icon, color: const Color(0xFF34D399), size: 20),
+        const SizedBox(width: 10),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
+          const SizedBox(height: 2),
+          Text(value, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+        ])),
+      ]),
     );
   }
 }

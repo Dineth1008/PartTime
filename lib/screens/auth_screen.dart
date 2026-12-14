@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:image_picker/image_picker.dart';
+import 'dart:typed_data';
 import 'home_shell.dart';
 
 class AuthGate extends StatefulWidget {
@@ -53,6 +55,12 @@ class _AuthScreenState extends State<AuthScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _nameController = TextEditingController();
+  final _addressController = TextEditingController();
+  final _dobController = TextEditingController();
+  final _imagePicker = ImagePicker();
+  XFile? _profileImage;
+  Uint8List? _profileImageBytes;
+  DateTime? _dateOfBirth;
   bool _isLogin = true;
   bool _obscurePassword = true;
   bool _loading = false;
@@ -62,6 +70,8 @@ class _AuthScreenState extends State<AuthScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     _nameController.dispose();
+    _addressController.dispose();
+    _dobController.dispose();
     super.dispose();
   }
 
@@ -71,6 +81,40 @@ class _AuthScreenState extends State<AuthScreen> {
       return true;
     } catch (_) {
       return false;
+    }
+  }
+
+  Future<void> _pickProfileImage() async {
+    final image = await _imagePicker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1200,
+      imageQuality: 85,
+    );
+    if (image != null && mounted) {
+      final bytes = await image.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _profileImage = image;
+        _profileImageBytes = bytes;
+      });
+    }
+  }
+
+  Future<void> _pickDateOfBirth() async {
+    final now = DateTime.now();
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _dateOfBirth ?? DateTime(now.year - 18, now.month, now.day),
+      firstDate: DateTime(1950),
+      lastDate: now,
+      helpText: 'Select date of birth',
+    );
+    if (selected != null && mounted) {
+      setState(() {
+        _dateOfBirth = selected;
+        _dobController.text = '${selected.day.toString().padLeft(2, '0')}/'
+            '${selected.month.toString().padLeft(2, '0')}/${selected.year}';
+      });
     }
   }
 
@@ -87,6 +131,11 @@ class _AuthScreenState extends State<AuthScreen> {
     try {
       final email = _emailController.text.trim();
       final password = _passwordController.text;
+      final userData = <String, dynamic>{
+        'full_name': _nameController.text.trim(),
+        'address': _addressController.text.trim(),
+        'date_of_birth': _dateOfBirth?.toIso8601String().split('T').first,
+      };
 
       if (_isLogin) {
         await Supabase.instance.client.auth.signInWithPassword(
@@ -94,11 +143,34 @@ class _AuthScreenState extends State<AuthScreen> {
           password: password,
         );
       } else {
-        await Supabase.instance.client.auth.signUp(
+        final response = await Supabase.instance.client.auth.signUp(
           email: email,
           password: password,
-          data: {'full_name': _nameController.text.trim()},
+          data: userData,
         );
+
+        final user = response.user;
+        if (user != null && response.session != null && _profileImage != null) {
+          final bytes = await _profileImage!.readAsBytes();
+          final extension = _profileImage!.name.split('.').last.toLowerCase();
+          final safeExtension = extension.length <= 5 ? extension : 'jpg';
+          final path = '${user.id}/profile.$safeExtension';
+
+          await Supabase.instance.client.storage.from('avatars').upload(
+            path,
+            bytes,
+            fileOptions: const FileOptions(upsert: true),
+          );
+          final avatarUrl = Supabase.instance.client.storage
+              .from('avatars')
+              .getPublicUrl(path);
+
+          userData['avatar_url'] = avatarUrl;
+          await Supabase.instance.client.auth.updateUser(
+            UserAttributes(data: userData),
+          );
+        }
+
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -162,19 +234,82 @@ class _AuthScreenState extends State<AuthScreen> {
                         textAlign: TextAlign.center,
                         style: const TextStyle(color: Color(0xFF94A3B8))),
                     const SizedBox(height: 28),
-                    if (!_isLogin)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 14),
-                        child: TextFormField(
-                          controller: _nameController,
-                          textInputAction: TextInputAction.next,
-                          style: const TextStyle(color: Colors.white),
-                          decoration: _inputDecoration('Full name', Icons.person_outline_rounded),
-                          validator: (value) => value == null || value.trim().isEmpty
-                              ? 'Enter your name'
-                              : null,
+                    if (!_isLogin) ...[
+                      Center(
+                        child: Stack(
+                          children: [
+                            CircleAvatar(
+                              radius: 52,
+                              backgroundColor: const Color(0xFF1E293B),
+                              backgroundImage: _profileImageBytes == null
+                                  ? null
+                                  : MemoryImage(_profileImageBytes!),
+                              child: _profileImage == null
+                                  ? const Icon(Icons.person_rounded,
+                                      size: 52, color: Color(0xFF94A3B8))
+                                  : ClipOval(
+                                      child: Image.memory(
+                                        _profileImageBytes!,
+                                        width: 104,
+                                        height: 104,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, __, ___) =>
+                                            const Icon(Icons.person_rounded,
+                                                size: 52,
+                                                color: Color(0xFF94A3B8)),
+                                      ),
+                                    ),
+                            ),
+                            Positioned(
+                              right: 0,
+                              bottom: 0,
+                              child: IconButton.filled(
+                                onPressed: _pickProfileImage,
+                                style: IconButton.styleFrom(
+                                  backgroundColor: const Color(0xFF10B981),
+                                ),
+                                icon: const Icon(Icons.camera_alt_rounded, size: 20),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
+                      const SizedBox(height: 14),
+                      TextFormField(
+                        controller: _nameController,
+                        textInputAction: TextInputAction.next,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: _inputDecoration(
+                            'Full name', Icons.person_outline_rounded),
+                        validator: (value) => value == null || value.trim().isEmpty
+                            ? 'Enter your name'
+                            : null,
+                      ),
+                      const SizedBox(height: 14),
+                      TextFormField(
+                        readOnly: true,
+                        onTap: _pickDateOfBirth,
+                        controller: _dobController,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: _inputDecoration(
+                            'Date of birth', Icons.calendar_month_rounded),
+                        validator: (_) =>
+                            _dateOfBirth == null ? 'Select your date of birth' : null,
+                      ),
+                      const SizedBox(height: 14),
+                      TextFormField(
+                        controller: _addressController,
+                        textInputAction: TextInputAction.next,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: _inputDecoration(
+                            'Address', Icons.location_on_outlined),
+                        validator: (value) =>
+                            value == null || value.trim().isEmpty
+                                ? 'Enter your address'
+                                : null,
+                      ),
+                      const SizedBox(height: 14),
+                    ],
                     TextFormField(
                       controller: _emailController,
                       keyboardType: TextInputType.emailAddress,
